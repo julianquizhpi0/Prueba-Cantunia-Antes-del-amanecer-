@@ -1,0 +1,20 @@
+CANTUÑA — EL PACTO DE MEDIANOCHE
+Paquete de audio original sintetizado para el juego (no son grabaciones reales).
+Formato: WAV PCM 16 bits, 44100 Hz, mono.
+
+01_interacciones: dos variantes por acción (flores, madera, piedra, tierra y construcción).
+02_pasos: dos variantes por superficie.
+03_eventos: recompensa, recurso y aparición de Lucifer.
+04_ambiente: día, noche y viento de suspenso, preparados para repetición.
+05_musica: dos melodías originales sencillas, preparadas para repetición.
+
+GODOT 4
+1. Copia las carpetas que quieras a nivel_1/assets/audio/ (o tu carpeta de recursos de audio).
+2. Usa AudioStreamPlayer2D para efectos situados en el mapa o AudioStreamPlayer para interfaz, música y ambiente.
+3. Arrastra el WAV a Stream. Ejecuta .play() cuando ocurra la interacción.
+4. Para ambiente/música, activa el modo de bucle Forward en las opciones de importación del WAV y pulsa Reimportar.
+5. Si el objeto recolectado se elimina con queue_free(), reproduce el efecto desde un nodo que permanezca en la escena.
+6. Ajusta el volumen en Godot (punto de partida: efectos -8 dB, ambiente -20 dB, música -18 dB).
+7. Prueba en Godot y también en la versión web. Exporta de nuevo a docs/index.html y sube el commit.
+
+Audio generado proceduralmente; no contiene muestras descargadas ni melodías copiadas de canciones existentes. Puedes usarlo y modificarlo en tu proyecto.
