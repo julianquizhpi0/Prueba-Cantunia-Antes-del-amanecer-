@@ -1,7 +1,14 @@
 extends CharacterBody2D
 
 # Valores modificables desde el Inspector de Godot.
-@export var velocidad = 160.0
+@export var velocidad = 240.0
+@export var distancia_dash = 118.0 # Algo menos de dos baldosas de 64 px.
+@export var duracion_dash = 0.18
+@export var recarga_dash = 1.15
+var dash_restante = 0.0
+var dash_recarga = 0.0
+var direccion_dash = Vector2.DOWN
+var rastro_timer = 0.0
 var bloqueado = false
 var cargando = false
 var fila = 0
@@ -13,6 +20,7 @@ var ocultar_equipo = false
 var tiempo_corte = 0.0
 var retroceso = Vector2.ZERO
 var audio_dialogo: AudioStreamPlayer
+var audio_dash: AudioStreamPlayer
 
 func _ready():
 	equipo_visual = Sprite2D.new()
@@ -27,6 +35,11 @@ func _ready():
 	audio_dialogo.stream = preload("res://nivel_1/assets/audio/complementos/confirmar_dialogo.wav")
 	audio_dialogo.volume_db = -9.5
 	add_child(audio_dialogo)
+	audio_dash = AudioStreamPlayer.new()
+	audio_dash.bus = "Efectos"
+	audio_dash.stream = preload("res://comun/dash.wav")
+	audio_dash.volume_db = -15.0
+	add_child(audio_dash)
 
 func sonar_confirmacion():
 	# Canal independiente: los efectos de combate no cortan el sonido de diálogo.
@@ -112,21 +125,34 @@ func mostrar_corte(destino: Vector2):
 	actualizar_equipo_visual()
 
 func empujar(desde: Vector2, fuerza: float):
+	cancelar_dash()
 	var direccion = global_position - desde
 	if direccion.length_squared() < 1.0:
 		direccion = Vector2.DOWN
 	retroceso = direccion.normalized() * fuerza
 
-func _physics_process(delta):
-	if float(get_parent().get_meta("hitstop",0.0)) > 0.0:
-		return
-	tiempo_corte = maxf(0.0, tiempo_corte - delta)
-	actualizar_equipo_visual()
-	if bloqueado:
-		retroceso = Vector2.ZERO
-		velocity = Vector2.ZERO
-		dibujo.frame = fila * 3
-		return
+# Dash de una pulsación: el nivel descuenta energía solo si comienza.
+func iniciar_dash() -> bool:
+	if bloqueado or dash_recarga > 0.0 or dash_restante > 0.0:
+		return false
+	var direccion = direccion_movimiento()
+	if direccion == Vector2.ZERO:
+		var direcciones = [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]
+		direccion = direcciones[clampi(fila,0,3)]
+	direccion_dash = direccion.normalized()
+	dash_restante = duracion_dash
+	dash_recarga = recarga_dash
+	retroceso = Vector2.ZERO
+	rastro_timer = 0.0
+	audio_dash.pitch_scale = randf_range(0.96, 1.04)
+	audio_dash.play()
+	return true
+
+func cancelar_dash() -> void:
+	dash_restante = 0.0
+	velocity = Vector2.ZERO
+
+func direccion_movimiento() -> Vector2:
 	var direccion = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if Input.is_physical_key_pressed(KEY_W):
 		direccion.y -= 1
@@ -136,13 +162,98 @@ func _physics_process(delta):
 		direccion.x -= 1
 	if Input.is_physical_key_pressed(KEY_D):
 		direccion.x += 1
-	direccion = direccion.limit_length(1.0)
-	var rapidez = velocidad
-	if cargando:
-		rapidez *= 0.78
-	velocity = direccion * rapidez + retroceso
-	retroceso = retroceso.move_toward(Vector2.ZERO, delta * 1100.0)
-	move_and_slide()
+	return direccion.limit_length(1.0)
+
+func rastro_dash() -> void:
+	var sombra = Sprite2D.new()
+	sombra.texture = dibujo.texture
+	sombra.hframes = dibujo.hframes
+	sombra.vframes = dibujo.vframes
+	sombra.frame = dibujo.frame
+	sombra.scale = dibujo.scale
+	sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sombra.modulate = Color(0.86,0.90,1.0,0.26)
+	sombra.z_index = 2
+	get_parent().add_child(sombra)
+	sombra.global_position = dibujo.global_position
+	var t = sombra.create_tween()
+	t.tween_property(sombra,"modulate:a",0.0,0.20)
+	t.tween_callback(sombra.queue_free)
+
+# Polvo pixelado en el suelo: queda detrás de Cantuña y se desvanece.
+# Se genera únicamente al avanzar con el dash, no al caminar normalmente.
+func particulas_dash(origen: Vector2) -> void:
+	var polvo = Node2D.new()
+	polvo.z_index = 3
+	get_parent().add_child(polvo)
+	polvo.global_position = origen + Vector2(0, 3)
+	var lateral = direccion_dash.orthogonal()
+	# Un poco de luz propia permite ver el polvo también durante la noche.
+	var luz_polvo = CanvasItemMaterial.new()
+	luz_polvo.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var colores = [Color(0.83, 0.72, 0.53, 0.84), Color(0.98, 0.90, 0.73, 0.76), Color(0.68, 0.58, 0.44, 0.66)]
+	var anim = polvo.create_tween().set_parallel(true)
+	for indice_mota in range(9):
+		var mota = Polygon2D.new()
+		var tam = float(randi_range(4, 7))
+		mota.polygon = PackedVector2Array([Vector2.ZERO, Vector2(tam, 0), Vector2(tam, tam), Vector2(0, tam)])
+		mota.color = colores[indice_mota % colores.size()]
+		mota.material = luz_polvo
+		mota.position = -direccion_dash * randf_range(5.0, 15.0) + lateral * randf_range(-12.0, 12.0)
+		polvo.add_child(mota)
+		var destino = mota.position - direccion_dash * randf_range(20.0, 38.0) + lateral * randf_range(-19.0, 19.0) + Vector2(0, -9)
+		anim.tween_property(mota, "position", destino, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		anim.tween_property(mota, "modulate:a", 0.0, 0.32)
+		anim.tween_property(mota, "scale", Vector2(0.45, 0.45), 0.32)
+	# Dos líneas de velocidad cortas que desaparecen junto al polvo.
+	for indice_linea in range(2):
+		var linea = Line2D.new()
+		linea.width = 2.0
+		linea.default_color = Color(0.98, 0.91, 0.76, 0.54)
+		linea.material = luz_polvo
+		linea.position = lateral * (-13.0 if indice_linea == 0 else 13.0) + Vector2(0, -12)
+		linea.add_point(-direccion_dash * 24.0)
+		linea.add_point(-direccion_dash * 5.0)
+		polvo.add_child(linea)
+		anim.tween_property(linea, "position", linea.position - direccion_dash * 12.0, 0.20)
+		anim.tween_property(linea, "modulate:a", 0.0, 0.20)
+	anim.chain().tween_callback(polvo.queue_free)
+
+func _physics_process(delta):
+	if float(get_parent().get_meta("hitstop",0.0)) > 0.0:
+		return
+	dash_recarga = maxf(0.0,dash_recarga-delta)
+	tiempo_corte = maxf(0.0, tiempo_corte - delta)
+	actualizar_equipo_visual()
+	if bloqueado:
+		cancelar_dash()
+		retroceso = Vector2.ZERO
+		velocity = Vector2.ZERO
+		dibujo.frame = fila * 3
+		return
+	var direccion = direccion_movimiento()
+	if dash_restante > 0.0:
+		direccion = direccion_dash
+		var paso = minf(delta,dash_restante)
+		velocity = direccion * distancia_dash / duracion_dash
+		# El cuerpo físico detiene el dash ante muros, árboles y troncos.
+		var origen_paso = global_position
+		var choque = move_and_collide(velocity * paso)
+		dash_restante = maxf(0.0,dash_restante-paso)
+		rastro_timer -= delta
+		if rastro_timer <= 0.0 and global_position.distance_squared_to(origen_paso) > 1.0:
+			particulas_dash(origen_paso)
+			rastro_dash()
+			rastro_timer = 0.045
+		if choque != null:
+			cancelar_dash()
+	else:
+		var rapidez = velocidad
+		if cargando:
+			rapidez *= 0.88
+		velocity = direccion * rapidez + retroceso
+		retroceso = retroceso.move_toward(Vector2.ZERO, delta * 1100.0)
+		move_and_slide()
 	position.x = clampf(position.x, 18, 1422)
 	position.y = clampf(position.y, 46, 900)
 	# Las filas de la hoja de sprites corresponden a abajo, izquierda, derecha y arriba.

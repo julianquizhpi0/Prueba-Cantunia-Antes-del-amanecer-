@@ -55,7 +55,7 @@ var efectos_iniciados = false
 var turnos_forja = 0
 var margen_forja = 0.10
 var centro_forja = 0.50
-var golpes_tronco_meta = 4
+var golpes_tronco_meta = 3
 var golpes_espada_meta = 3
 
 const Presentacion = preload("res://nivel_1/scripts/presentacion.gd")
@@ -79,6 +79,15 @@ func _ready():
 		vecino.add_to_group("interactuable")
 	$Mapa.add_child(ambiente_pueblo)
 	ambiente_pueblo.preparar($Mapa,jugador)
+	# Los mismos seis lotes, tres flores y cofre, en rutas más compactas.
+	$Mapa/Madera1.position = Vector2(175,420)
+	$Mapa/Madera2.position = Vector2(290,450)
+	$Mapa/Madera3.position = Vector2(145,350)
+	$Mapa/Piedra1.position = Vector2(470,500)
+	$Mapa/Piedra2.position = Vector2(610,420)
+	$Mapa/Piedra3.position = Vector2(315,365)
+	$Mapa/Flor3.position = Vector2(900,350)
+	$Mapa/Cofre1.position = Vector2(110,600)
 	preparar_cuerdas()
 	orientacion.preparar(self)
 	aviso.get_node("Skip").hide()
@@ -98,7 +107,7 @@ func _ready():
 	colocacion.get_node("Centro").pressed.connect(elegir_hueco.bind(1))
 	colocacion.get_node("Volver").pressed.connect(cerrar_colocacion)
 	actualizar_interfaz()
-	tutorial("controles", "PRIMEROS PASOS", "Muévete con WASD o las flechas. Pulsa E para interactuar cuando veas el indicador. Tu primer objetivo es hablar con Doña Rosa, al suroeste. ESC pausa el juego.")
+	tutorial("controles", "PRIMEROS PASOS", "WASD o flechas: muévete. E: interactúa. SHIFT: dash (3 de energía en Medio). ESC: pausa.|Habla primero con Doña Rosa, al suroeste. Sigue la flecha dorada.")
 
 	Capitulo.mostrar(self,1,"EL CONSTRUCTOR","18:00")
 
@@ -137,7 +146,7 @@ func _process(delta):
 
 	if aviso.visible:
 		# La frase aparece letra por letra. El botón permite saltar el efecto.
-		letras += delta * 55
+		letras += delta * 95
 		var texto = aviso.get_node("Texto")
 		texto.visible_characters = min(int(letras), texto.text.length())
 		if letras >= texto.text.length():
@@ -176,6 +185,9 @@ func _unhandled_key_input(event):
 			cerrar_aviso()
 		return
 	if terminado:
+		return
+	if event.keycode == KEY_SHIFT:
+		usar_dash()
 		return
 	if event.keycode == KEY_F and presentacion.es_de_noche():
 		presentacion.alternar_linterna()
@@ -240,7 +252,7 @@ func interactuar():
 		if objeto.name == "DonPedro":
 			mostrar_aviso("DON PEDRO", "Trae madera, piedra y cuerda al taller. Pulsa E en la mesa para elegir una receta.|DON PEDRO: Pulsa ESPACIO cuando la aguja esté en verde. Si fallas, los materiales regresan a su lugar.", "Continuar", "dialogo")
 		else:
-			mostrar_aviso("BODYGUARD", "Pronto me encargaré de cuidar el atrio para todo el pueblo. ¡Ánimo, Cantuña!", "Continuar", "dialogo")
+			mostrar_aviso("JULIAN", "Cuidaré la zona de la iglesia. Si aparecen criaturas hostiles, defenderé este sector, pero no puedo abandonar mi puesto. ¡Ánimo, Cantuña!", "Continuar", "dialogo")
 
 func recoger(objeto: Node2D, material: String):
 	if not cuerdas_entregadas:
@@ -260,7 +272,7 @@ func recoger(objeto: Node2D, material: String):
 	jugador.cargando = true
 	if mochila_obtenida:
 		jugador.get_node("Carga").texture = presentacion.iconos["mochila"]
-		mensaje("Material guardado en la mochila (%d/3)." % lotes_en_mochila.size())
+		mensaje("Material guardado (%d/3). Sigue recogiendo hasta llenarla." % lotes_en_mochila.size())
 	else:
 		jugador.get_node("Carga").texture = presentacion.iconos[material]
 		mensaje("Lleva %s a la mesa de fabricación." % material)
@@ -402,7 +414,7 @@ func hablar_rosa():
 	elif not cuerdas_entregadas:
 		mostrar_aviso("DOÑA ROSA", "Encontraste %d de mis tres flores. Busca al oeste, al sur y cerca de la iglesia. He recuperado tu energía." % flores, "Continuar", "dialogo")
 	else:
-		mostrar_aviso("DOÑA ROSA", "Puedes descansar aquí cuando lo necesites. Tu energía está al máximo.", "Continuar", "dialogo")
+		mensaje("Doña Rosa: Descansa cuanto necesites. Energía al 100%.")
 	if necesita_descansar:
 		presentacion.sonar("descansar")
 	comprobar_materiales()
@@ -471,7 +483,7 @@ func fabricar(nombre):
 	herramienta_en_forja = nombre
 	golpes_forja = 0
 	turnos_forja = 0
-	meta_forja = {"pico": 3, "hacha": 4, "espada": 5}[nombre]
+	meta_forja = {"pico": 3, "hacha": 3, "espada": 4}[nombre]
 	margen_forja = 0.14 - (meta_forja - 3) * 0.036
 	aguja = 0.0
 	direccion_aguja = 1.0
@@ -583,13 +595,13 @@ func picar_roca(objeto):
 		return
 	if tiempo_golpe > 0 or misiones.construir:
 		return
-	if energia < Progreso.costo_energia(7):
+	if energia < Progreso.costo_energia(5):
 		avisar_agotamiento()
 		return
 	# Cada roca recuerda sus propios golpes. Las dos últimas son más pequeñas.
 	tiempo_golpe = 0.45
-	energia -= Progreso.costo_energia(7)
-	var meta = golpes_necesarios(objeto.get_meta("meta_golpes", 6), "pico")
+	energia -= Progreso.costo_energia(5)
+	var meta = golpes_necesarios(objeto.get_meta("meta_golpes", 4), "pico")
 	var golpes_roca = objeto.get_meta("golpes", 0) + 1
 	objeto.set_meta("golpes", golpes_roca)
 	presentacion.sonar_accion("piedra")
@@ -797,7 +809,7 @@ func configurar_pagina_aviso(pagina: String):
 		actor_aviso = jugador
 	elif titulo == "DON PEDRO":
 		actor_aviso = $Mapa/DonPedro
-	elif titulo == "BODYGUARD":
+	elif titulo == "JULIAN":
 		actor_aviso = $Mapa/Bodyguard
 	aviso.position = Vector2(142,372) if is_instance_valid(actor_aviso) else Vector2(142,118)
 	aviso.size = Vector2(580,264 if is_instance_valid(actor_aviso) else 390)
@@ -889,7 +901,7 @@ func actualizar_interfaz():
 		texto += "   " + misiones.texto_mision("PICO: piedras %d/3" % piedras_extraidas, piedras_extraidas >= 3) + "\n"
 		texto += "   " + misiones.texto_mision("ATRIO: colocar %d/3" % piedras_colocadas, misiones.construir) + "\n"
 	if not lotes_en_mochila.is_empty():
-		texto += "   Materiales en mochila %d/3: lleva a la mesa.\n" % lotes_en_mochila.size()
+		texto += "   Mochila: %d/3. Sigue la guía.\n" % lotes_en_mochila.size()
 	elif carga_es_bloque:
 		texto += "   Lleva el bloque al atrio.\n"
 	ui.get_node("Misiones").text = texto
@@ -910,9 +922,12 @@ func destino_mision() -> Node2D:
 		return Orientacion.cercano(jugador,candidatos)
 	if carga_es_bloque:
 		return $Mapa/Atrio
-	if not lotes_en_mochila.is_empty():
+	if not lotes_en_mochila.is_empty() and (not mochila_obtenida or lotes_en_mochila.size() >= 3):
 		return $Mapa/Mesa
 	if not misiones.fabricar:
+		# La mochila ahorra viajes; la guía no obliga a regresar con un solo lote.
+		if not mochila_obtenida and $Mapa/Cofre1.visible and not $Mapa/Cofre1.get_meta("abierto",false):
+			return $Mapa/Cofre1
 		if $Mapa/CofreCuerda.visible and not $Mapa/CofreCuerda.get_meta("abierto",false):
 			return $Mapa/CofreCuerda
 		if $Mapa/Cuerdas.visible and inventario.materiales["cuerda"] < 2:
@@ -922,11 +937,16 @@ func destino_mision() -> Node2D:
 			if receta not in inventario.herramientas:
 				for tipo in necesarios:
 					necesarios[tipo] += int(inventario.recetas[receta][tipo])
+		var en_camino = {"madera":0,"piedra":0,"cuerda":0}
+		for lote in lotes_en_mochila:
+			var tipo_lote = str(lote.get_meta("tipo",""))
+			if en_camino.has(tipo_lote):
+				en_camino[tipo_lote] += int(lote.get_meta("cantidad",1))
 		for n in $Mapa.get_children():
 			var tipo = str(n.get_meta("tipo",""))
 			if tipo == "cofre_cuerda" and inventario.materiales["cuerda"] < necesarios["cuerda"] and not n.get_meta("abierto",false):
 				candidatos.append(n)
-			elif necesarios.has(tipo) and inventario.materiales[tipo] < necesarios[tipo]:
+			elif necesarios.has(tipo) and inventario.materiales[tipo] + en_camino[tipo] < necesarios[tipo]:
 				candidatos.append(n)
 		var recurso = Orientacion.cercano(jugador,candidatos)
 		return recurso if recurso != null else $Mapa/Mesa
@@ -936,3 +956,15 @@ func destino_mision() -> Node2D:
 		if n.get_meta("tipo","") == ("tronco" if troncos_cortados < troncos_necesarios else "roca"):
 			candidatos.append(n)
 	return Orientacion.cercano(jugador,candidatos)
+
+# SHIFT: un impulso corto, sin repetir por mantener la tecla.
+func usar_dash() -> void:
+	if terminado or modal or jugador.dash_recarga > 0.0 or jugador.bloqueado:
+		return
+	var costo = Progreso.costo_energia(3.0)
+	if energia < costo:
+		mensaje("No tienes energía para el dash. Come pan con 4 o descansa.")
+		return
+	if jugador.iniciar_dash():
+		energia -= costo
+		actualizar_interfaz()

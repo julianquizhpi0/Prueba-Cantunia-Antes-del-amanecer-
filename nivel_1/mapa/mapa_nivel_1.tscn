@@ -350,7 +350,7 @@ position = Vector2(1080, 675)
 metadata/tipo = "roca"
 metadata/nombre = "Picar roca grande"
 metadata/cantidad = 0
-metadata/meta_golpes = 6
+metadata/meta_golpes = 4
 metadata/requiere_troncos = true
 
 [node name="Sprite2D" type="Sprite2D" parent="RocaGrande"]
@@ -390,7 +390,7 @@ position = Vector2(1250, 730)
 metadata/tipo = "roca"
 metadata/nombre = "Picar roca grande"
 metadata/cantidad = 0
-metadata/meta_golpes = 4
+metadata/meta_golpes = 3
 
 [node name="Sprite2D" type="Sprite2D" parent="RocaGrande2"]
 scale = Vector2(2, 2)
@@ -429,7 +429,7 @@ position = Vector2(940, 765)
 metadata/tipo = "roca"
 metadata/nombre = "Picar roca grande"
 metadata/cantidad = 0
-metadata/meta_golpes = 4
+metadata/meta_golpes = 3
 
 [node name="Sprite2D" type="Sprite2D" parent="RocaGrande3"]
 scale = Vector2(2, 2)
@@ -528,7 +528,7 @@ position = Vector2(1000, 620)
 metadata/tipo = "tronco"
 metadata/nombre = "Cortar tronco"
 metadata/golpes = 0
-metadata/meta_golpes = 4
+metadata/meta_golpes = 3
 
 [node name="Sprite2D" type="Sprite2D" parent="Tronco"]
 texture = ExtResource("nuevo_tronco")
@@ -606,7 +606,7 @@ position = Vector2(1080, 585)
 metadata/tipo = "tronco"
 metadata/nombre = "Cortar tronco"
 metadata/golpes = 0
-metadata/meta_golpes = 4
+metadata/meta_golpes = 3
 
 [node name="Sprite2D" type="Sprite2D" parent="TroncoRoca1"]
 scale = Vector2(2, 2)
@@ -631,7 +631,7 @@ position = Vector2(1160, 620)
 metadata/tipo = "tronco"
 metadata/nombre = "Cortar tronco"
 metadata/golpes = 0
-metadata/meta_golpes = 4
+metadata/meta_golpes = 3
 
 [node name="Sprite2D" type="Sprite2D" parent="TroncoRoca2"]
 scale = Vector2(2, 2)

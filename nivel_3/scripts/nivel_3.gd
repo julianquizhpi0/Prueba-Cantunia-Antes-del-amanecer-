@@ -1,17 +1,18 @@
 extends Node2D
 
-# Nivel 3. Fases 0: preparacion, 1: oleadas, 2: cristales, 3: duelo, 4: amanecer.
+# Nivel 3. Fases 0: preparacion, 1: oleadas, 2: duelo, 3: amanecer.
 const OBJ = "res://nivel_1/assets/objetos/"
 const PERSONAJES = "res://nivel_1/assets/personajes/"
 const AUDIO = "res://nivel_1/assets/audio/"
 const NUEVOS = "res://nivel_3/assets/objetos/"
 const MUSICA = "res://nivel_3/assets/audio/"
 const PAN = "res://nivel_2/assets/objetos/pan_pixel.png"
-const INICIO = [120, 150, 210, 300]
-const FIN = [150, 210, 300, 360]
+const INICIO = [120, 150, 210]
+const FIN = [150, 210, 360]
 const TIEMPO_DUELO = 100.0
-const DURACION = [30.0, 60.0, 90.0, TIEMPO_DUELO]
-const COLOR_FASE = [Color(0.45,0.46,0.61), Color(0.76,0.47,0.36), Color(0.89,0.55,0.35), Color(0.80,0.41,0.35)]
+const TOTAL_SERVIDORES = 8
+const DURACION = [30.0, 55.0, TIEMPO_DUELO]
+const COLOR_FASE = [Color(0.45,0.46,0.61), Color(0.76,0.47,0.36), Color(0.80,0.41,0.35)]
 @onready var mapa: Node2D = $Mapa
 @onready var jugador = $Mapa/Cantuna
 @onready var camara: Camera2D = $Mapa/Cantuna/Camara
@@ -67,11 +68,8 @@ var objetivo: Node2D
 var objetos: Array[Node2D] = []
 var enemigos: Array[Dictionary] = []
 var proyectiles: Array[Dictionary] = []
-var cristales: Array[Dictionary] = []
 var jefe: Node2D
-var fuego_orbital: Array[Sprite2D] = []
 var advertencia_jefe: Line2D
-var rayo: Line2D
 var fase = 0
 var tiempo = 0.0
 var pista_timer = 7.0
@@ -105,17 +103,12 @@ var llevando_bloque = false
 var golpes_roca = 0
 var derrotados = 0
 var oleada = 0
-var cristales_rotos = 0
 var jefe_vida = VIDA_JEFE
 var jefe_estado = "espera"
 var jefe_timer = 1.0
 var jefe_tipo = 0
 var jefe_destino = Vector2.ZERO
 var jefe_origen = Vector2.ZERO
-var fuego_timer = 3.0
-var rayo_timer = 7.0
-var rayo_aviso = 0.0
-var rayo_punto = Vector2.ZERO
 var golpe_timer = 0.0
 var invulnerable = 0.0
 var sonido_timer = 0.0
@@ -141,10 +134,10 @@ var terminado = false
 var fallo = false
 var adelantando = false
 var adelanto_tiempo = 0.0
-var adelanto_inicio = 300
+var adelanto_inicio = 210
 var checkpoint: Dictionary = {}
 @export var pacto_prueba_aceptado: bool = true
-@export_enum("Preparación", "Oleadas", "Cristales", "Duelo final") var fase_prueba: int = 0
+@export_enum("Preparación", "Oleadas", "Duelo final") var fase_prueba: int = 0
 var recetas: Panel
 var receta_stock: Label
 var receta_boton: Button
@@ -215,7 +208,7 @@ func _ready() -> void:
 	audio_carga.stream = preload("res://nivel_3/assets/audio/magia_carga_v10.wav")
 	audio_carga.volume_db = -12.0
 	add_child(audio_carga)
-	var comienzo = clampi(fase_prueba,0,3) if prueba else 0
+	var comienzo = clampi(fase_prueba,0,2) if prueba else 0
 	if comienzo > 0:
 		hablo_rosa = true
 		piedra_lista = true
@@ -243,7 +236,7 @@ func preparar_mapa() -> void:
 	jugador.position = Vector2(720,480)
 	jugador.cargando = false
 	jugador.bloqueado = false
-	jugador.velocidad = 175.0
+	jugador.velocidad = 240.0
 	carga.hide()
 	ambiente = CanvasModulate.new()
 	ambiente.color = COLOR_FASE[0]
@@ -432,10 +425,11 @@ func crear_interfaz() -> void:
 	final_texto = crear_etiqueta(final_panel,"",Vector2(20,18),Vector2(460,180),19,Color("#f0d49c"))
 	final_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	final_texto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	boton_reintentar = boton(final_panel,"REINTENTAR FASE",Vector2(20,228),Vector2(220,42))
+	boton_reintentar = boton(final_panel,"REINTENTAR FASE",Vector2(140,228),Vector2(220,42))
 	boton_reintentar.pressed.connect(reintentar)
-	boton_inicio = boton(final_panel,"VOLVER AL INICIO",Vector2(260,228),Vector2(220,42))
-	boton_inicio.pressed.connect(volver_inicio)
+	boton_inicio = boton(final_panel,"VOLVER AL MENÚ",Vector2(140,228),Vector2(220,42))
+	boton_inicio.pressed.connect(volver_menu)
+	boton_inicio.hide()
 	final_panel.hide()
 	# Primero elegir la receta, igual que en el nivel 1.
 	recetas = panel(interfaz,Vector2(142,156),Vector2(580,302))
@@ -537,14 +531,13 @@ func actualizar_hud() -> void:
 	jugador.mostrar_equipo(herramienta)
 	barra_vida.value = vida
 	barra_energia.value = energia
-	# Tercera estrella: preparación 15%, oleadas 25%, cristales 25%, duelo 35%.
+	# Tercera estrella: preparación 15%, oleadas 40%, duelo 45%.
 	var puntos = 0.0
 	match fase:
 		0: puntos = 5.0*float(hablo_rosa) + 7.0*float(escudo_creado) + 3.0*float(piedra_lista)
-		1: puntos = 15.0 + 25.0*clampf(float(derrotados)/10.0,0.0,1.0)
-		2: puntos = 40.0 + 25.0*clampf(float(cristales_rotos)/4.0,0.0,1.0)
-		3: puntos = 65.0 + 35.0*(1.0-jefe_vida/VIDA_JEFE)
-		4: puntos = 100.0 if not final_derrota else experiencia
+		1: puntos = 15.0 + 40.0*clampf(float(derrotados)/float(TOTAL_SERVIDORES),0.0,1.0)
+		2: puntos = 55.0 + 45.0*(1.0-jefe_vida/VIDA_JEFE)
+		3: puntos = 100.0 if not final_derrota else experiencia
 	experiencia = int(clampf(puntos,0.0,100.0))
 	Progreso.experiencia = experiencia
 	barra_exp.value = experiencia
@@ -554,7 +547,7 @@ func actualizar_hud() -> void:
 		magia_texto.text = "¡MAGIA DOBLE!  %.1f s · PREPARA T" % maxf(0.0,magos_carga)
 		magia_barra.value = 100.0 * clampf(magos_carga/CARGA_MAGIA,0.0,1.0)
 	barra_obra.value = roundi(construccion)
-	AtrioVisual.actualizar(mapa, 12 if construccion >= 100.0 else (11 if construccion >= 90.0 and fase == 4 else (9 if construccion >= 90.0 else 8)))
+	AtrioVisual.actualizar(mapa, 12 if construccion >= 100.0 else (11 if construccion >= 90.0 and fase == 3 else (9 if construccion >= 90.0 else 8)))
 	mapa.get_node("Atrio/Construccion").value = roundi(construccion)
 	mapa.get_node("Atrio/ProgresoTexto").text = "OBRA: %d%%" % roundi(construccion)
 	etiqueta_equipo.text = "EQUIPO: %s  |  PAN: %d" % [herramienta.to_upper(),comida]
@@ -576,7 +569,7 @@ func actualizar_hud() -> void:
 			txt += tarea("Fabrica el ESCUDO" if escudo_creado else "Descubre la receta del taller",escudo_creado)
 			txt += tarea("Coloca el bloque (90%)",piedra_lista)
 		1:
-			txt = "[b]1. LOS SERVIDORES[/b]\nOleada %d/2 · Vencidos: %d/10\nT: cubre. E: ataca cerca." % [oleada,derrotados]
+			txt = "[b]1. LOS SERVIDORES[/b]\nOleada %d/2 · Vencidos: %d/8\nT: cubre. E: ataca. SHIFT: dash." % [oleada,derrotados]
 			if magos_protegidos():
 				txt += "\nMagos protegidos: vence a los demás."
 			else:
@@ -584,15 +577,12 @@ func actualizar_hud() -> void:
 			if magos_carga > 0.0:
 				txt += "\n[color=#ffb06f]¡MAGIA DOBLE! %.1f s[/color]" % magos_carga
 		2:
-			txt = "[color=#a9d19a][s]1. LOS SERVIDORES[/s][/color]\n[b]2. LOS CRISTALES[/b]\nCristales rotos: %d/4\n1. HACHA [2]: corta la base.\n2. PICO [1]: rompe el cristal.\nEsquiva los círculos de fuego." % cristales_rotos
-			txt += "\nCristal cercano: " + direccion_cristal()
-		3:
-			txt = "[color=#a9d19a][s]1. LOS SERVIDORES[/s]\n[s]2. LOS CRISTALES[/s][/color]\n[b]3. DUELO FINAL[/b]\nDerrota a Lucifer.\n"
-			txt += "Esquiva y contraataca.\n" if escudo_roto else "T: bloquea su embestida.\n"
+			txt = "[color=#a9d19a][s]1. LOS SERVIDORES[/s][/color]\n[b]2. DUELO FINAL[/b]\nDerrota a Lucifer.\n"
+			txt += "SHIFT: esquiva y contraataca.\n" if escudo_roto else "T: bloquea su embestida.\n"
 			txt += "Tiempo restante: %d s." % ceili(maxf(0,TIEMPO_DUELO-tiempo))
 			if final_derrota:
 				txt = "[color=#f1a591]LLEGÓ EL AMANECER[/color]\nLucifer ha vencido."
-		4:
+		3:
 			if construccion >= 100.0:
 				txt = "[color=#a9d19a]¡MISIONES COMPLETADAS![/color]"
 			elif carga_final:
@@ -601,27 +591,10 @@ func actualizar_hud() -> void:
 				txt = "[b]EL AMANECER[/b]\nRecoge la roca que dejó Lucifer.\nEl pueblo te espera en el atrio."
 	if misiones.text != txt:
 		misiones.text = txt
-	jefe_panel.visible = fase in [2,3] and not terminado and not fallo and not burbuja.visible
+	jefe_panel.visible = fase == 2 and not terminado and not fallo and not burbuja.visible
 	jefe_barra.value = jefe_vida/VIDA_JEFE*100.0
-	jefe_texto.text = "LUCIFER · BARRERA %d/4" % (4-cristales_rotos) if fase==2 else (("LUCIFER · ¡VULNERABLE!" if jefe_estado=="expuesto" else ("LUCIFER · FURIA" if escudo_roto else "LUCIFER · DUELO")) + "  %d/%d" % [ceili(jefe_vida), int(VIDA_JEFE)])
+	jefe_texto.text = (("LUCIFER · ¡VULNERABLE!" if jefe_estado=="expuesto" else ("LUCIFER · FURIA" if escudo_roto else "LUCIFER · DUELO")) + "  %d/%d" % [ceili(jefe_vida), int(VIDA_JEFE)])
 	actualizar_inventario()
-
-func direccion_cristal() -> String:
-	var mejor = INF
-	var hacia = Vector2.ZERO
-	for dato in cristales:
-		if bool(dato["roto"]):
-			continue
-		var nodo = dato["nodo"] as Node2D
-		var dir = nodo.position - jugador.position
-		if dir.length() < mejor:
-			mejor = dir.length()
-			hacia = dir
-	if mejor < 85.0:
-		return "aquí"
-	if absf(hacia.x)>absf(hacia.y):
-		return "este" if hacia.x>0 else "oeste"
-	return "sur" if hacia.y>0 else "norte"
 
 func tarea(txt: String,ok: bool) -> String:
 	return "[color=#a9d19a][s]"+txt+"[/s][/color]\n" if ok else txt+"\n"
@@ -743,9 +716,7 @@ func avanzar_dialogo() -> void:
 	match despues_dialogo:
 		"fase1":
 			volver_camara_al_jugador()
-		"fase2":
-			mostrar_mensaje("Rompe los cuatro cristales. Lucifer está protegido.")
-		"fase3":
+		"duelo":
 			mostrar_mensaje("Bloquea la embestida con T. Ataca cuando Lucifer quede expuesto.")
 		"segunda_mitad":
 			mostrar_mensaje("Escudo roto. Esquiva los ataques y aprovecha cuando Lucifer se detenga.")
@@ -803,11 +774,8 @@ func limpiar_fase() -> void:
 		registrar(cofre,"cofre_pueblo")
 	enemigos.clear()
 	proyectiles.clear()
-	cristales.clear()
-	fuego_orbital.clear()
 	jefe = null
 	advertencia_jefe = null
-	rayo = null
 	if is_instance_valid(mundo):
 		mundo.hide()
 		for colision in mundo.find_children("*","CollisionShape2D",true,false):
@@ -817,7 +785,7 @@ func limpiar_fase() -> void:
 	mundo.name = "EventosNivel3"
 	mapa.add_child(mundo)
 	registrar(mapa.get_node("Rosa"),"rosa")
-	jugador.velocidad = 175.0
+	jugador.velocidad = 240.0
 	carga_final = false
 	colocando_final = false
 	colocacion_final = 0.0
@@ -830,6 +798,8 @@ func limpiar_fase() -> void:
 	jugador.cargando = false
 	carga.hide()
 	jugador.modulate = Color.WHITE
+	jugador.cancelar_dash()
+	jugador.dash_recarga = 0.0
 	jugador.retroceso = Vector2.ZERO
 	golpe_timer = 0.0
 	invulnerable = 0.0
@@ -926,26 +896,6 @@ func entrar_fase(nueva: int, repetir: bool=false, directa: bool=false) -> void:
 		jefe.hide()
 		iniciar_aparicion_lucifer()
 	elif fase==2:
-		escudo_creado = true
-		escudo_roto = false
-		construccion = 90.0
-		cristales_rotos = 0
-		jefe_vida = VIDA_JEFE
-		fuego_timer = 3.0
-		rayo_timer = 7.0
-		rayo_aviso = 0.0
-		jugador.position = Vector2(740,500)
-		jefe = crear_personaje("Lucifer",Vector2(720,450),"lucifer.png",3.5)
-		crear_cristales()
-		objeto("ProvisionesCristales1",Vector2(515,200),PAN,"comida")
-		objeto("ProvisionesCristales2",Vector2(920,780),PAN,"comida")
-		for i in range(4):
-			var orb = objeto("FuegoOrbital%d"%i,jefe.position,NUEVOS+"fuego.png", "",1.7).get_node("Sprite2D") as Sprite2D
-			orb.material = material_visible()
-			fuego_orbital.append(orb)
-		cambiar_musica(MUSICA+"fase2.wav")
-		mostrar_dialogos([["LUCIFER","¡Mis cristales me hacen invencible! No podrás detenerme.",jefe],["CANTUÑA","Cada cristal está protegido por un tronco en su base. Primero debo cortarlo con el HACHA [2], pulsando E dos veces.",jugador],["CANTUÑA","Con la base despejada, equipo el PICO [1] y pulso E tres veces sobre el cristal. Las marcas rojas anuncian el fuego.",jugador]],"fase2")
-	elif fase==3:
 		construccion = 90.0
 		escudo_creado = true
 		escudo_roto = false
@@ -953,8 +903,10 @@ func entrar_fase(nueva: int, repetir: bool=false, directa: bool=false) -> void:
 		jefe_estado = "espera"
 		jefe_timer = 1.0
 		jefe_tipo = 3
-		jugador.position = Vector2(735,540)
-		jefe = crear_personaje("LuciferFinal",Vector2(720,450),"lucifer.png",4.6)
+		if repetir or directa:
+			jugador.position = Vector2(735,540)
+		var llegada = Vector2(720,450) if repetir or directa else limitar(jugador.position + Vector2(125,-75))
+		jefe = crear_personaje("LuciferFinal",llegada,"lucifer.png",4.6)
 		jefe.get_node("Sprite2D").modulate = Color(1.0,0.55,0.52)
 		sonar(MUSICA+"jefe_transformacion.wav",-10,true)
 		temblor = 0.9
@@ -962,7 +914,7 @@ func entrar_fase(nueva: int, repetir: bool=false, directa: bool=false) -> void:
 		# Reposición mínima para que un jugador que llega con poca comida no quede bloqueado.
 		comida = maxi(comida,4)
 		equipar("espada")
-		mostrar_dialogos([["LUCIFER","¡Mis cristales han caído! Aún no conoces mi verdadero poder.",jefe],["CANTUÑA","Debo alternar el escudo y la espada. Su embestida dirigida solo se bloquea con T.",jugador],["CANTUÑA","Cuando retroceda, se prepara para embestir o lanzar fuego en todas direcciones. Atacaré cuando se detenga.",jugador]],"fase3")
+		mostrar_dialogos([["LUCIFER","¡Has vencido a mis servidores! Pero ahora conocerás mi verdadero poder.",jefe],["CANTUÑA","Debo alternar el escudo y la espada. Su embestida dirigida solo se bloquea con T.",jugador],["CANTUÑA","Cuando retroceda, prepara una embestida o una lluvia de fuego. Usaré SHIFT para esquivar y atacaré cuando se detenga.",jugador]],"duelo")
 	actualizar_hud()
 
 # Pequeña cinemática: la cámara viaja al jefe y vuelve al jugador antes de combatir.
@@ -995,7 +947,7 @@ func revelar_lucifer() -> void:
 		charla.append(["LUCIFER", "Rechazaste mi ayuda y venciste a mis servidores. ¿Crees que te dejaré terminar la obra?", jefe])
 		charla.append(["CANTUÑA", "No existe ningún pacto entre nosotros. Defenderé al pueblo y cumpliré mi palabra.", jugador])
 		charla.append(["LUCIFER", "¡Nadie desafía a Lucifer! Si no aceptaste mi trato, pagarás por tu insolencia.", jefe])
-	charla.append(["CANTUÑA", "Pulsa T para cubrirte 2,8 segundos. El escudo se recarga en dos segundos.", jugador])
+	charla.append(["CANTUÑA", "Pulsa T para cubrirte %.1f segundos. El escudo se recarga en dos segundos." % Progreso.duracion_escudo(), jugador])
 	charla.append(["CANTUÑA", "Si bloqueo justo antes del impacto, recupero energía y libero una onda contra los diablillos.", jugador])
 	charla.append(["CANTUÑA", "Equipa la ESPADA con 3. Acércate al enemigo y pulsa E para atacar.", jugador])
 	mostrar_dialogos(charla, "fase1")
@@ -1026,31 +978,12 @@ func crear_personaje(nombre: String,pos: Vector2,archivo: String,escala: float) 
 	n.z_index = 4
 	return n
 
-func crear_cristales() -> void:
-	var posiciones = [Vector2(315,240),Vector2(1250,445),Vector2(1190,765),Vector2(295,490)]
-	for i in range(4):
-		var c = objeto("Cristal%d"%i,posiciones[i],NUEVOS+"cristal.png","cristal",1.65)
-		c.set_meta("indice",i)
-		c.get_node("Sprite2D").material = material_visible()
-		var tronco = objeto("TroncoCristal%d"%i,posiciones[i]+Vector2(0,53),OBJ+"tronco.png","tronco",1.5)
-		tronco.set_meta("indice",i)
-		var cuerpo = StaticBody2D.new()
-		cuerpo.name = "Obstaculo"
-		var forma = CollisionShape2D.new()
-		forma.name = "CollisionShape2D"
-		var rect = RectangleShape2D.new()
-		rect.size = Vector2(56,26)
-		forma.shape = rect
-		cuerpo.add_child(forma)
-		tronco.add_child(cuerpo)
-		cristales.append({"nodo":c,"tronco":tronco,"cortes":0,"golpes":0,"roto":false})
-
 func iniciar_oleada() -> void:
 	if is_instance_valid(jefe):
 		jefe.hide()
 	oleada += 1
-	for i in range(4):
-		var tipos = [1, 1, 0, 1] if oleada == 1 else [1, 2, 1, 1]
+	for i in range(3):
+		var tipos = [1, 0, 1] if oleada == 1 else [1, 2, 1]
 		crear_enemigo(tipos[i],posicion_aparicion(i))
 	if oleada == 1:
 		crear_enemigo(3,limitar(jugador.position + Vector2(-310,-175)))
@@ -1384,7 +1317,7 @@ func actualizar_enemigos(delta: float) -> void:
 				comunes += 1
 		if oleada == 1 and comunes == 0:
 			iniciar_oleada()
-		elif enemigos.is_empty() and derrotados >= 10:
+		elif enemigos.is_empty() and derrotados >= TOTAL_SERVIDORES:
 			entrar_fase(2)
 			return
 		actualizar_magos(delta)
@@ -1409,33 +1342,9 @@ func recibir_danio(cantidad: float,bloqueable: bool,empuje: float = 0.0) -> void
 		temblor = maxf(temblor, 0.24)
 	invulnerable=0.9
 	jugador.modulate=Color(1,0.5,0.5)
-	sonar(MUSICA+"golpe_jefe.wav" if fase==3 else AUDIO+"complementos/ataque_diablillo.wav",-6,true)
+	sonar(MUSICA+"golpe_jefe.wav" if fase==2 else AUDIO+"complementos/ataque_diablillo.wav",-6,true)
 	if vida<=0:
 		perder("Cantuña ha caído.")
-
-func actualizar_fase2(delta: float) -> void:
-	for i in range(fuego_orbital.size()):
-		fuego_orbital[i].position = Vector2.from_angle(animacion*1.8+float(i)*TAU/4.0)*75
-	fuego_timer -= delta * Progreso.factor_ataques()
-	if fuego_timer<=0:
-		fuego_timer=1.95
-		sonar_jefe("fuego")
-		lanzar_fuego(jefe.position,jugador.position,230,11)
-	rayo_timer -= delta * Progreso.factor_ataques()
-	if rayo_timer<=0 and rayo_aviso<=0:
-		rayo_timer=6.0
-		rayo_punto=jugador.position
-		rayo=marca_circulo(rayo_punto,62)
-		rayo_aviso=1.15
-		sonar_jefe("rayo")
-	if rayo_aviso>0:
-		rayo_aviso-=delta
-		if rayo_aviso<=0:
-			borrar_marca(rayo)
-			rayo=null
-			sonar(MUSICA+"golpe_jefe.wav",-12,true)
-			if jugador.position.distance_to(rayo_punto)<65:
-				recibir_danio(16,false,180.0)
 
 # Patrón alternado: embestida, fuego, garra, lluvia de fuego. El escudo dura hasta 80/160.
 func actualizar_jefe(delta: float) -> void:
@@ -1622,12 +1531,12 @@ func enemigo_cercano() -> Node2D:
 		if d < distancia:
 			distancia = d
 			cercano = n
-	if fase == 3 and is_instance_valid(jefe) and jugador.global_position.distance_to(jefe.global_position) < 105.0:
+	if fase == 2 and is_instance_valid(jefe) and jugador.global_position.distance_to(jefe.global_position) < 105.0:
 		cercano = jefe
 	return cercano
 
 func atacar() -> bool:
-	if fase not in [1,2,3]:
+	if fase not in [1,2]:
 		return false
 	var blanco = enemigo_cercano()
 	if not is_instance_valid(blanco):
@@ -1652,7 +1561,7 @@ func atacar() -> bool:
 			mostrar_mensaje("¡Esquiva! Ataca cuando Lucifer quede expuesto.")
 		else:
 			var calidad = float(Progreso.calidades.get("espada",100))
-			var dano = 7.0 + 3.0 * clampf(calidad/100.0,0,1)
+			var dano = 7.75 + 3.0 * clampf(calidad/100.0,0,1)
 			CombateVisual.impacto(mapa,jefe.position,"-%d" % roundi(dano),Color("#ffe0a5"),jefe)
 			jefe_vida = maxf(0, jefe_vida - dano)
 			CombateVisual.hitstop(mapa,0.065)
@@ -1691,7 +1600,7 @@ func actualizar_objetivo() -> void:
 		if d < cerca:
 			objetivo = n
 			cerca = d
-	var enemigo = enemigo_cercano() if fase in [1,2,3] else null
+	var enemigo = enemigo_cercano() if fase in [1,2] else null
 	# El combate tiene prioridad con la espada, salvo una conversación más próxima.
 	var rosa_cercana = is_instance_valid(objetivo) and str(objetivo.get_meta("tipo","")) == "rosa"
 	var atacar_primero = is_instance_valid(enemigo) and (not is_instance_valid(objetivo) or (herramienta == "espada" and (not rosa_cercana or jugador.global_position.distance_to(enemigo.global_position) < cerca)))
@@ -1703,7 +1612,7 @@ func actualizar_objetivo() -> void:
 		indicador.show()
 	elif is_instance_valid(objetivo):
 		var tipo = str(objetivo.get_meta("tipo",""))
-		var textos = {"rosa":"HABLAR / DESCANSAR","mesa":"FABRICAR","atrio":"COLOCAR","cofre":"ABRIR BAÚL","roca":"PICAR","tronco":"CORTAR BASE","cristal":"ROMPER CRISTAL","comida":"RECOGER PAN","vecino":"HABLAR","cofre_pueblo":"ABRIR COFRE","piedra_final":"RECOGER ÚLTIMA ROCA","atrio_final":"COLOCAR ÚLTIMA ROCA"}
+		var textos = {"rosa":"HABLAR / DESCANSAR","mesa":"FABRICAR","atrio":"COLOCAR","cofre":"ABRIR BAÚL","roca":"PICAR","comida":"RECOGER PAN","vecino":"HABLAR","cofre_pueblo":"ABRIR COFRE","piedra_final":"RECOGER ÚLTIMA ROCA","atrio_final":"COLOCAR ÚLTIMA ROCA"}
 		indicador_texto.text = "[E] " + str(textos.get(tipo,"RECOGER"))
 		var p = objetivo.get_global_transform_with_canvas().origin
 		indicador.position = Vector2(clampf(p.x-88,8,680),clampf(p.y-75,65,540))
@@ -1720,19 +1629,17 @@ func mostrar_pista_contextual() -> void:
 		elif not baul_abierto and recursos["metal"] < 1:
 			mostrar_mensaje("Pista: busca el baúl oculto al norte y ábrelo con E para conseguir el metal.")
 		elif not bolsa.is_empty():
-			mostrar_mensaje("Pista: lleva tus materiales a la mesa del taller y pulsa E para entregarlos.")
+			mostrar_mensaje("Pista: recoge los lotes pendientes hasta llenar la mochila; luego entrégalos en la mesa con E.")
 		elif not escudo_creado and (recursos["madera"] < 2 or recursos["cuerda"] < 1 or recursos["metal"] < 1):
 			mostrar_mensaje("Pista: reúne 2 de madera, 1 cuerda y 1 metal para la receta del taller.")
 		elif not escudo_creado:
 			mostrar_mensaje("Pista: vuelve a la mesa. Allí podrás elegir la receta antes de ir al atrio.")
 		elif not piedra_lista:
-			mostrar_mensaje("Pista: usa el PICO [1]. Primero retira la base de tronco y luego pica la roca para sacar el bloque.")
+			mostrar_mensaje("Pista: usa el PICO [1] y E en la roca para sacar un bloque. Llévalo al atrio.")
 	elif fase == 1:
 		mostrar_mensaje("Pista: usa T para cubrirte con el escudo. Después contraataca con la espada [3].")
 	elif fase == 2:
-		mostrar_mensaje("Pista: cada cristal tiene una base de tronco. Primero corta la base con el HACHA [2] y después rompe el cristal con el PICO [1].")
-	elif fase == 3:
-		mostrar_mensaje("Pista: bloquea la embestida con T mientras el escudo siga intacto. Cuando se rompa, esquiva y ataca al detenerse.")
+		mostrar_mensaje("Pista: bloquea la embestida con T mientras el escudo siga intacto. Cuando se rompa, esquiva con SHIFT y ataca al detenerse.")
 
 func recoger_lote(tipo: String,n: Node2D) -> void:
 	if not hablo_rosa:
@@ -1879,8 +1786,6 @@ func interactuar() -> void:
 				entrar_fase(1)
 			else:
 				mostrar_mensaje("Extrae un bloque con el pico y tráelo aquí.")
-		"tronco","cristal":
-			golpear_cristal(n,tipo)
 
 func abrir_recetas() -> void:
 	bajar_escudo()
@@ -1937,7 +1842,7 @@ func golpe_forja() -> void:
 			recursos["metal"] -= 1
 			escudo_creado = true
 			cerrar_forja()
-			mostrar_mensaje("¡ESCUDO fabricado! Pulsa T para cubrirte durante 2,8 s.")
+			mostrar_mensaje("¡ESCUDO fabricado! Pulsa T para cubrirte. SHIFT te permite esquivar.")
 		else:
 			forja_texto.text = "¡Buen golpe! Aciertos: 1/2."
 	else:
@@ -1955,57 +1860,6 @@ func gastar_golpe() -> bool:
 	energia -= Progreso.costo_energia(3)
 	golpe_timer=0.30
 	return true
-
-func golpear_cristal(n: Node2D,tipo: String) -> void:
-	var i=int(n.get_meta("indice",-1))
-	if i<0 or i>=cristales.size():
-		return
-	var dato=cristales[i]
-	if tipo=="tronco":
-		if herramienta!="hacha":
-			mostrar_mensaje("Necesitas el HACHA [2].")
-			return
-		if not gastar_golpe():
-			return
-		dato["cortes"]=int(dato["cortes"])+1
-		jugador.mostrar_impacto(n.global_position,"hacha")
-		sonar(AUDIO+"pack/01_interacciones/madera_hacha_01.wav")
-		if int(dato["cortes"])>=2:
-			n.hide()
-			var colision = n.get_node_or_null("Obstaculo/CollisionShape2D") as CollisionShape2D
-			if colision != null:
-				colision.set_deferred("disabled",true)
-			mostrar_mensaje("Base retirada. Equipa el PICO [1] y golpea el cristal con E.")
-		else:
-			mostrar_mensaje("Tronco: 1/2 golpes.")
-		return
-	if int(dato["cortes"])<2:
-		mostrar_mensaje("Cristal protegido. Corta primero el tronco de su base con HACHA [2].")
-		return
-	if herramienta!="pico":
-		mostrar_mensaje("Necesitas el PICO [1].")
-		return
-	if not gastar_golpe():
-		return
-	dato["golpes"]=int(dato["golpes"])+1
-	jugador.mostrar_impacto(n.global_position,"pico")
-	sonar(AUDIO+"pack/01_interacciones/piedra_pico_02.wav")
-	if int(dato["golpes"])<3:
-		mostrar_mensaje("Cristal: %d/3 golpes."%dato["golpes"])
-		return
-	dato["roto"]=true
-	n.hide()
-	cristales_rotos+=1
-	sonar(MUSICA+"cristal_roto.wav")
-	temblor = 0.30
-	if cristales_rotos>=4:
-		entrar_fase(3)
-		return
-	if not fuego_orbital.is_empty():
-		fuego_orbital.pop_back().hide()
-	for j in range(2):
-		crear_enemigo(1 if j == 0 or cristales_rotos == 2 else 2,posicion_aparicion(j))
-	mostrar_mensaje("Cristal destruido: %d/4. ¡Llegan refuerzos!"%cristales_rotos)
 
 func comer() -> void:
 	if comida<=0:
@@ -2053,9 +1907,11 @@ func _input(event) -> void:
 		return
 	if modal or terminado or fallo or colocando_final:
 		return
-	if fase == 4 and event.keycode != KEY_E:
+	if fase == 3 and event.keycode != KEY_E:
 		return
 	match event.keycode:
+		KEY_SHIFT:
+			usar_dash()
 		KEY_1:
 			equipar("pico")
 		KEY_2:
@@ -2071,7 +1927,7 @@ func _input(event) -> void:
 			activar_escudo()
 		KEY_E:
 			actualizar_objetivo()
-			if fase in [1,2,3] and is_instance_valid(objetivo) and objetivo == enemigo_cercano():
+			if fase in [1,2] and is_instance_valid(objetivo) and objetivo == enemigo_cercano():
 				atacar()
 			else:
 				interactuar()
@@ -2083,16 +1939,16 @@ func _process(delta: float) -> void:
 	if not terminado and not fallo:
 		Progreso.tiempo_partida += delta
 	orientacion.actualizar(delta,destino_mision(),modal or terminado or fallo or colocando_final)
-	ambiente_pueblo.actualizar(delta,0.0 if fase==4 else 1.0,linterna.enabled,fase==4,modal or terminado or fallo)
-	alerta_vida.actualizar(vida,delta,modal or terminado or fallo or fase == 4)
+	ambiente_pueblo.actualizar(delta,0.0 if fase==3 else 1.0,linterna.enabled,fase==3,modal or terminado or fallo)
+	alerta_vida.actualizar(vida,delta,modal or terminado or fallo or fase == 3)
 	animacion+=delta
-	var zoom_objetivo=1.0 if linterna.enabled or fase==4 else 1.09
+	var zoom_objetivo=1.0 if linterna.enabled or fase==3 else 1.09
 	if not camara_cinematica:
 		camara.zoom=Vector2.ONE*move_toward(camara.zoom.x,zoom_objetivo,delta*0.25)
 		camara.position = camara.position.lerp(Vector2(144.0/camara.zoom.x,0),minf(1.0,delta*7.0))
 	temblor=maxf(0,temblor-delta)
 	camara.offset = Vector2(randf_range(-5,5),randf_range(-4,4)) * minf(1.0,temblor/0.30) if temblor>0 else Vector2.ZERO
-	musica.volume_db=move_toward(musica.volume_db,-18.0 if modal else (-9.5 if fase in [1,2,3] else -12.0),delta*7)
+	musica.volume_db=move_toward(musica.volume_db,-18.0 if modal else (-9.5 if fase in [1,2] else -12.0),delta*7)
 	mensaje_timer=maxf(0,mensaje_timer-delta)
 	aviso_panel.visible=mensaje_timer>0 and not burbuja.visible and not final_panel.visible
 	if burbuja.visible:
@@ -2123,7 +1979,7 @@ func _process(delta: float) -> void:
 	if modal or terminado or fallo:
 		actualizar_hud()
 		return
-	if fase == 4:
+	if fase == 3:
 		actualizar_epilogo(delta)
 		actualizar_hud()
 		return
@@ -2151,18 +2007,29 @@ func _process(delta: float) -> void:
 			perder("Cantuña se quedó sin energía.")
 			return
 	actualizar_objetivo()
-	if fase in [1,2]:
+	if fase == 1:
+		var amenazas: Array = []
+		for dato in enemigos:
+			# No sustituye el duelo ni la lección de los dos magos.
+			if int(dato["tipo"]) != 3:
+				amenazas.append(dato["nodo"])
+		var blanco_guardia = Pueblo.actualizar_guardia(mapa,jugador,amenazas,delta)
+		if is_instance_valid(blanco_guardia):
+			for i in range(enemigos.size()):
+				if enemigos[i]["nodo"] == blanco_guardia:
+					danar_diablillo(i,1)
+					break
 		var anterior=fase
 		actualizar_enemigos(delta)
 		if fase!=anterior or fallo or modal:
 			return
-	if fase in [1,2,3]:
+	if fase in [1,2]:
 		actualizar_proyectiles(delta)
 		if fallo:
 			return
+	if fase in [0,2]:
+		Pueblo.actualizar_guardia(mapa,jugador,[],delta)
 	if fase==2:
-		actualizar_fase2(delta)
-	elif fase==3:
 		actualizar_jefe(delta)
 		if tiempo>=TIEMPO_DUELO and not fallo and not terminado:
 			hora=360
@@ -2177,14 +2044,15 @@ func perder(motivo: String) -> void:
 	jugador.bloqueado=true
 	bajar_escudo()
 	indicador.hide()
-	final_texto.text=motivo+"\n\nPuedes repetir esta fase sin volver al nivel 1."
+	final_texto.text=motivo+"\n\nPuedes reintentar esta fase."
+	boton_inicio.hide()
 	boton_reintentar.text="REINTENTAR FASE"
 	boton_reintentar.show()
 	final_panel.show()
 
 func reintentar() -> void:
 	Progreso.reintentos += 1
-	entrar_fase(3 if final_derrota else fase,true)
+	entrar_fase(2 if final_derrota else fase,true)
 
 func ganar() -> void:
 	if terminado or fallo:
@@ -2256,13 +2124,14 @@ func mostrar_final_derrota() -> void:
 	Progreso.registrar_desenlace("derrota")
 	jugador.modulate = Color(0.32,0.32,0.38,0.65)
 	final_texto.text = "FINAL · LA VICTORIA DE LUCIFER\n06:00 · AMANECER\n\nCantuña perdió su alma.\nPuedes reintentar el duelo final."
+	boton_inicio.hide()
 	boton_reintentar.text = "REINTENTAR DUELO"
 	boton_reintentar.show()
 	final_panel.show()
 
 func amanecer() -> void:
 	await Capitulo.destello(self)
-	fase = 4
+	fase = 3
 	hora = 360
 	var luz_dorada = create_tween()
 	luz_dorada.tween_property(ambiente,"color",Color(1.0,0.94,0.76),2.0)
@@ -2280,7 +2149,7 @@ func amanecer() -> void:
 					apagar.tween_callback(luz.set_enabled.bind(false))
 	jugador.modulate = Color.WHITE
 	jugador.position = Vector2(810,490)
-	jugador.velocidad = 175.0
+	jugador.velocidad = 240.0
 	if is_instance_valid(jefe):
 		jefe.position = Vector2(720,450)
 	construccion = 90.0
@@ -2343,7 +2212,7 @@ func completar_ultima_piedra() -> void:
 	epilogo_panel.hide()
 	jugador.cargando = false
 	carga.hide()
-	jugador.velocidad = 175.0
+	jugador.velocidad = 240.0
 	construccion = 100.0
 	hora = 390
 	terminado = true
@@ -2365,7 +2234,7 @@ func completar_ultima_piedra() -> void:
 	var rosa = mapa.get_node("Rosa") as Node2D
 	var pedro = mapa.get_node("DonPedro") as Node2D
 	var escolta = mapa.get_node("Bodyguard") as Node2D
-	mostrar_dialogos([["DOÑA ROSA","No volverá a sembrar miedo. El atrio es de todos.",rosa],["DON PEDRO","La última piedra está en su lugar. Lo logramos.",pedro],["BODYGUARD","Yo cuidaré del atrio para el pueblo.",escolta],["CANTUÑA","Conservé mi alma. Gracias por ayudarme, Quito.",jugador]],"final")
+	mostrar_dialogos([["DOÑA ROSA","No volverá a sembrar miedo. El atrio es de todos.",rosa],["DON PEDRO","La última piedra está en su lugar. Lo logramos.",pedro],["JULIAN","Yo cuidaré del atrio para el pueblo.",escolta],["CANTUÑA","Conservé mi alma. Gracias por ayudarme, Quito.",jugador]],"final")
 	dialogo_final_automatico = true
 
 func mostrar_final() -> void:
@@ -2384,12 +2253,13 @@ func mostrar_final() -> void:
 	boton_reintentar.hide()
 	boton_inicio.text = "VOLVER AL MENÚ"
 	boton_inicio.position.x = 140
+	boton_inicio.show()
 	# Una breve vista del pueblo reunido en el propio mapa 2D.
 	var plano = create_tween()
 	plano.tween_interval(1.1)
 	plano.tween_callback(final_panel.show)
 
-func volver_inicio() -> void:
+func volver_menu() -> void:
 	Progreso.reiniciar()
 	get_tree().change_scene_to_file("res://comun/menu.tscn")
 func estilo(fondo: Color, borde: Color) -> StyleBoxFlat:
@@ -2507,32 +2377,38 @@ func destino_mision() -> Node2D:
 		if llevando_bloque:
 			return mapa.get_node("Atrio")
 		if not escudo_creado:
-			if not bolsa.is_empty():
+			if not bolsa.is_empty() and bolsa.size() >= (3 if mochila else 1):
 				return mapa.get_node("Mesa")
 			var candidatos: Array = []
 			for n in objetos:
 				if not is_instance_valid(n):
 					continue
 				var tipo = str(n.get_meta("tipo",""))
-				if (tipo == "cofre" and recursos["metal"] < 1) or (tipo == "madera" and recursos["madera"] < 2) or (tipo == "cuerda" and recursos["cuerda"] < 1):
+				if (tipo == "cofre" and recursos["metal"] < 1 and not bolsa.has("metal")) or (tipo == "madera" and recursos["madera"] < 2 and not bolsa.has("madera")) or (tipo == "cuerda" and recursos["cuerda"] < 1 and not bolsa.has("cuerda")):
 					candidatos.append(n)
 			var recurso = Orientacion.cercano(jugador,candidatos)
 			return recurso if recurso != null else mapa.get_node("Mesa")
 		return mundo.get_node_or_null("RocaFinal") as Node2D
-	if fase == 2:
-		var candidatos: Array = []
-		for dato in cristales:
-			if not dato["roto"]:
-				candidatos.append(dato["tronco"] if int(dato["cortes"])<2 else dato["nodo"])
-		return Orientacion.cercano(jugador,candidatos)
 	if fase == 1:
 		var candidatos: Array = []
 		for dato in enemigos:
 			if int(dato["tipo"]) != 3 or not magos_protegidos():
 				candidatos.append(dato["nodo"])
 		return Orientacion.cercano(jugador,candidatos)
-	if fase == 3:
+	if fase == 2:
 		return jefe
-	if fase == 4:
+	if fase == 3:
 		return mapa.get_node("Atrio") if carga_final else ultima_piedra
 	return null
+
+# SHIFT: un impulso corto, sin repetir por mantener la tecla.
+func usar_dash() -> void:
+	if fase == 3 or modal or terminado or fallo or colocando_final or escudo_activo or jugador.dash_recarga > 0.0 or jugador.bloqueado:
+		return
+	var costo = Progreso.costo_energia(3.0)
+	if energia < costo:
+		mostrar_mensaje("No tienes energía para el dash. Come pan con 4 o descansa.")
+		return
+	if jugador.iniciar_dash():
+		energia -= costo
+		actualizar_hud()

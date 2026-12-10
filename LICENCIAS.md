@@ -37,3 +37,6 @@ Resumen propio de la leyenda basado en [Ministerio de Turismo del Ecuador](https
 
 ## V19
 `comun/quito_atardecer.wav` es una composición original sintetizada para el proyecto, de inspiración andina (timbres aproximados de flautas y cuerdas), no una grabación de instrumentos reales ni una melodía tradicional transcrita. `comun/esfuerzo_piedra.wav` y `comun/piedra_final_impacto.wav` fueron reemplazados por síntesis propia de roce e impacto. `comun/decoracion_quito.gd` dibuja ornamentos geométricos y vasijas de inspiración andina, sin usar imágenes externas. Desarrollo con asistencia de IA.
+
+## V22
+`comun/dash.wav` es un efecto de aire original sintetizado para el proyecto con asistencia de IA. Las partículas del dash son dibujos programáticos, sin recursos gráficos externos.

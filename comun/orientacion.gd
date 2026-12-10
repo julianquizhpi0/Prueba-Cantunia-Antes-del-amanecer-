@@ -39,7 +39,7 @@ func _draw() -> void:
 		return
 	# El área jugable ocupa los primeros 864 px; el panel lateral queda libre.
 	var punto = destino.get_global_transform_with_canvas().origin
-	var zona = Rect2(22,95,820,460)
+	var zona = Rect2(32,102,800,448)
 	var oro = Color("#ffdb87")
 	if zona.has_point(punto):
 		if es_enemigo:
@@ -59,7 +59,8 @@ func _draw() -> void:
 	else:
 		var centro = zona.get_center()
 		var rumbo = (punto-centro).normalized()
-		var borde = centro + rumbo * minf(410.0/maxf(absf(rumbo.x),0.001),230.0/maxf(absf(rumbo.y),0.001))
+		var borde = centro + rumbo * minf(400.0/maxf(absf(rumbo.x),0.001),224.0/maxf(absf(rumbo.y),0.001))
 		var lateral = rumbo.orthogonal()
-		draw_circle(borde,18,Color("#34271d"))
-		draw_colored_polygon(PackedVector2Array([borde+rumbo*12,borde-rumbo*8+lateral*8,borde-rumbo*4,borde-rumbo*8-lateral*8]),oro)
+		draw_circle(borde,25,Color("#34271d"))
+		draw_arc(borde,24,0,TAU,32,oro,2.0)
+		draw_colored_polygon(PackedVector2Array([borde+rumbo*17,borde-rumbo*12+lateral*12,borde-rumbo*6,borde-rumbo*12-lateral*12]),oro)

@@ -123,7 +123,7 @@ func mostrar_texto(texto: String) -> void:
 	volver.show()
 
 func mostrar_controles() -> void:
-	mostrar_texto("WASD / flechas: movimiento\nE: interactuar o atacar\nESPACIO: diálogo y fabricación\n1 / 2 / 3: pico, hacha, espada\n4: comer pan\nF: linterna · T: defensa (nivel 3)\nESC: pausa")
+	mostrar_texto("WASD / flechas: movimiento\nSHIFT: dash (consume energía)\nE: interactuar o atacar\nESPACIO: diálogo y fabricación\n1 / 2 / 3: pico, hacha, espada\n4: comer pan\nF: linterna · T: defensa (nivel 3)\nESC: pausa")
 
 func mostrar_leyenda() -> void:
 	mostrar_texto("LA LEYENDA DE CANTUÑA\n\nEn el Quito colonial, Cantuña recibió el encargo de construir el atrio de San Francisco. Al ver que no llegaría a tiempo, aceptó la ayuda del diablo a cambio de su alma. Antes del amanecer ocultó una piedra: al quedar la obra incompleta, el pacto no pudo cumplirse y Cantuña conservó su alma.\n\nNuestro juego reimagina esta tradición oral con dos decisiones, personajes propios y una batalla final.\nFuente: Ministerio de Turismo del Ecuador.")
